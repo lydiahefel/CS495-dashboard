@@ -1,0 +1,191 @@
+---
+title: "CS 495 Dashboard"
+auhor: "Lydia Hefel"
+format:
+  dashboard:
+    theme: journal
+---
+
+```{r, echo=FALSE}
+library(here)
+library(dplyr)
+library(vader)
+library(plotly)
+library(janitor)
+library(ggplot2)
+library(tidytext)
+library(tidyverse)
+library(wordcloud)
+library(sentimentr)
+library(RColorBrewer)
+```
+
+```{r, warning = FALSE}
+reddit1 <- read.csv(here("data", "reddit_data.csv")) %>%
+  clean_names() %>%
+  select(-x_1) %>%
+  rename(id = x)
+
+reddit2 <- read.csv(here("data", "reddit2_data.csv")) %>%
+  clean_names() %>%
+  select(-x_1) %>%
+  rename(id = x)
+
+reddit3 <- read.csv(here("data", "reddit3_data.csv")) %>%
+  clean_names() %>%
+  select(-x_1) %>%
+  rename(id = x)
+
+reddit4 <- read.csv(here("data", "reddit4_data.csv")) %>%
+  clean_names() %>%
+  select(-x_1) %>%
+  rename(id = x)
+
+reddit5 <- read.csv(here("data", "reddit5_data.csv")) %>%
+  clean_names() %>%
+  select(-x_1) %>%
+  rename(id = x)
+
+reddit6 <- read.csv(here("data", "reddit6_data.csv")) %>%
+  clean_names() %>%
+  select(-x_1) %>%
+  rename(id = x)
+```
+
+```{r, warning = FALSE}
+reddit <- bind_rows(reddit1, reddit2, reddit3, reddit4, reddit5, reddit6)
+
+sentences <- get_sentences(reddit$message)
+
+sentiment_scores <- sentiment(sentences)
+
+explicit <- profanity(sentences)
+
+explicit_terms <- extract_profanity_terms(sentences)
+
+#unique(explicit_terms$profanity) 
+```
+
+```{r}
+sentences_data <- tibble(
+  post_id = rep(reddit$id, times = sapply(sentences, length)),
+  sentence = unlist(sentences))
+
+vader <- vader_df(sentences_data$sentence)
+vader_sentences <- bind_cols(sentences_data, vader) %>%
+  mutate(sentiment_label = case_when(
+         compound >= 0.05  ~ "positive",
+         compound <= -0.05 ~ "negative",
+         TRUE              ~ "neutral"))
+
+reddit_sentiment <- vader_sentences %>%
+  group_by(post_id) %>%
+  summarise(
+    compound = mean(compound),
+    pos = mean(pos),
+    neu = mean(neu),
+    neg = mean(neg)
+  ) %>%
+  mutate(
+    sentiment_label = case_when(
+      compound >= 0.05  ~ "positive",
+      compound <= -0.05 ~ "negative",
+      TRUE              ~ "neutral"
+    )
+  ) %>%
+  left_join(reddit, by = c("post_id" = "id"))
+```
+
+```{r}
+custom_stops <- tibble(
+  word = c(
+    # domain-specific medical terms (the TOPIC, not differentiators)
+    "period", "periods", "cycle", "cramps", "uterus", "uterine",
+    "menstrual", "menstruation", "bleeding", "blood",
+    
+    # contractions that slipped through standard stop_words
+    "i'm", "i’m ", "i’m", "it's", "don't", "i've", "that's", "you're", "i'll",
+    
+    # generic time/body words
+    "days", "day", "month", "time", "body", "year",
+    
+    # very common words that add little insight
+    "people", "lot", "feel", "make", "thing", "things", "life", "feeling"))
+
+# combine with standard stop words
+all_stop_words <- bind_rows(stop_words, custom_stops)
+```
+
+# Data Analytics
+
+## Row 1
+
+```{r, warning=FALSE}
+#| title: Sentence-Level Sentiment (VADER) Bar Chart
+
+sentence_plot <- reddit_sentiment %>%
+  count(sentiment_label) %>%
+  ggplot(aes(x = sentiment_label, y = n, fill = sentiment_label)) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(values = c("negative" = "#E57373",
+                                "neutral" = "#64B5F6",
+                                "positive" = "#81C784")) +
+  labs(x = "Sentiment Category",
+       y = "Number of Posts") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplotly(sentence_plot)
+```
+
+```{r, warning=FALSE}
+#| title: Word-Level Sentiment (NRC Emotions) Bar Chart
+
+word_emotions <- reddit_sentiment %>%
+  unnest_tokens(word, message) %>%
+  anti_join(all_stop_words) %>%
+  inner_join(get_sentiments("nrc")) %>%
+  filter(sentiment != "trust") %>%  # Remove if triggering on irrelevant words
+  count(sentiment)
+
+word_plot <- ggplot(word_emotions, aes(x = reorder(sentiment, n), y = n, fill = sentiment)) +
+  geom_bar(stat = "identity") +
+  coord_flip() +
+  labs(title = "Word-Level Emotions (NRC)",
+       x = "Emotion",
+       y = "Word Count") +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplotly(word_plot)
+```
+
+## Row 2
+
+```{r}
+#| title: Bar Chart
+
+p2 <- ggplot(data = starwars, aes(x = name, y = height)) +
+  geom_bar(stat="identity") +
+  theme(axis.text.x = element_text(angle = 45, vjust = .5, hjust = 1))
+
+ggplotly(p2)
+```
+
+```{r}
+#| title: Table
+
+starwars <- starwars %>% 
+  select(name, height, mass, gender, homeworld, species)
+
+knitr::kable(starwars)
+```
+
+# Reddit Data
+
+## Row 1
+
+```{r}
+ggplot(data = starwars, aes(x = mass, y = height)) +
+  geom_point()
+```
