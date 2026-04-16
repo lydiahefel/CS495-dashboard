@@ -7,6 +7,7 @@ format:
 ---
 
 ```{r, echo=FALSE}
+library(DT)
 library(here)
 library(dplyr)
 library(vader)
@@ -151,8 +152,7 @@ word_emotions <- reddit_sentiment %>%
 word_plot <- ggplot(word_emotions, aes(x = reorder(sentiment, n), y = n, fill = sentiment)) +
   geom_bar(stat = "identity") +
   coord_flip() +
-  labs(title = "Word-Level Emotions (NRC)",
-       x = "Emotion",
+  labs(x = "Emotion",
        y = "Word Count") +
   theme_minimal() +
   theme(legend.position = "none")
@@ -160,32 +160,117 @@ word_plot <- ggplot(word_emotions, aes(x = reorder(sentiment, n), y = n, fill = 
 ggplotly(word_plot)
 ```
 
-## Row 2
+## Row 2 
+
+### Word Clouds {.tabset}
+
+#### Positive Word Cloud
 
 ```{r}
-#| title: Bar Chart
+nrc_words <- reddit_sentiment %>%
+  unnest_tokens(word, message) %>%
+  anti_join(all_stop_words, by = "word") %>%
+  inner_join(get_sentiments("nrc") %>% 
+               filter(sentiment %in% c("positive", "negative")),
+             by = "word")
 
-p2 <- ggplot(data = starwars, aes(x = name, y = height)) +
-  geom_bar(stat="identity") +
-  theme(axis.text.x = element_text(angle = 45, vjust = .5, hjust = 1))
+word_counts <- nrc_words %>%
+  count(sentiment, word, sort = TRUE)
 
-ggplotly(p2)
+positive_words <- word_counts %>% 
+  filter(sentiment == "positive")
+
+wordcloud(
+  words = positive_words$word,
+  freq  = positive_words$n,
+  max.words = 150,
+  colors = brewer.pal(8, "Greens")
+)
 ```
+
+#### Negative Word Cloud
 
 ```{r}
-#| title: Table
+negative_words <- word_counts %>% 
+  filter(sentiment == "negative")
 
-starwars <- starwars %>% 
-  select(name, height, mass, gender, homeworld, species)
-
-knitr::kable(starwars)
+wordcloud(
+  words = negative_words$word,
+  freq  = negative_words$n,
+  max.words = 150,
+  colors = brewer.pal(8, "Reds")
+)
 ```
+
+### Word Charts {.tabset}
+
+#### Top 10 Positive Words
+
+```{r}
+nrc_words <- reddit_sentiment %>%
+  unnest_tokens(word, message) %>%
+  anti_join(all_stop_words, by = "word") %>%
+  inner_join(
+    get_sentiments("nrc") %>% 
+      filter(sentiment %in% c("positive", "negative")),
+    by = "word",
+    relationship = "many-to-many"
+  )
+
+word_counts <- nrc_words %>%
+  count(sentiment, word, sort = TRUE)
+
+top10_positive <- word_counts %>%
+  filter(sentiment == "positive") %>%
+  slice_max(n, n = 10)
+
+pos_plot <- top10_positive %>%
+  ggplot(aes(x = reorder(word, n), y = n, fill = n)) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_gradient(low = "#A5D6A7", high = "#2E7D32") +
+  labs(
+    x = "Word",
+    y = "Frequency"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplotly(pos_plot)
+```
+
+#### Top 10 Negative Words
+
+```{r}
+top10_negative <- word_counts %>%
+  filter(sentiment == "negative") %>%
+  slice_max(n, n = 10)
+
+neg_plot <- top10_negative %>%
+  ggplot(aes(x = reorder(word, n), y = n, fill = n)) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_gradient(low = "#EF9A9A", high = "#C62828") +
+  labs(
+    x = "Word",
+    y = "Frequency"
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+
+ggplotly(neg_plot)
+```
+
 
 # Reddit Data
 
 ## Row 1
 
 ```{r}
-ggplot(data = starwars, aes(x = mass, y = height)) +
-  geom_point()
+#| title: Combined Reddit Data Table
+#| echo: false
+
+reddit_sentiment %>%
+  select(author, score, message) %>%
+  datatable(options = list(pageLength = 10))
 ```
